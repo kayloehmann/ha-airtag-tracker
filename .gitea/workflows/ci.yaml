@@ -1,0 +1,54 @@
+name: AirTag Tracker CI
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: 'CRON_TZ=UTC 0 0 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: macstudio-wave1
+    timeout-minutes: 20
+    container:
+      image: node:24-bookworm@sha256:49f7adaf9f1574bc45c20ea317139b39a59d7e758d0e93745e112fd85cb42623
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Scan Git history
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.base_ref == 'main')
+        uses: docker://zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+        with:
+          args: >-
+            git --redact --log-opts="--full-history --diff-merges=first-parent HEAD" .
+
+      # The pinned HACS image is linux/amd64. Mac Studio runs it through emulation.
+      - name: Validate the Gitea checkout with HACS
+        uses: docker://ghcr.io/hacs/action@sha256:35241cb9a8ce6a83f3fbe893880283419c59bea26e71d4c99e279856518bde25
+        env:
+          HACS_CATEGORY: integration
+        with:
+          entrypoint: /bin/sh
+          args: -ec 'PYTHONPATH=/hacs python3 .gitea/hacs_validate.py'
+
+      - name: Lint, format and test with the locked environment
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.base_ref == 'main')
+        uses: docker://ghcr.io/astral-sh/uv:python3.14-bookworm-slim@sha256:7cf77f594be8042dab6daa9fe326f90962252268b4f120a7f5dccce4d947e6c1
+        with:
+          entrypoint: /bin/sh
+          args: >-
+            -ec 'uv sync --frozen
+            && uv run --frozen ruff check .
+            && uv run --frozen ruff format --check .
+            && uv run --frozen pytest
+            && python -m json.tool custom_components/airtag_tracker/manifest.json >/dev/null
+            && python -m json.tool hacs.json >/dev/null'
