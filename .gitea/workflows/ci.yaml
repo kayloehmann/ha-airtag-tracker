@@ -33,7 +33,7 @@ jobs:
 
       # The pinned HACS image is linux/amd64. Mac Studio runs it through emulation.
       - name: Validate the Gitea checkout with HACS
-        uses: docker://ghcr.io/hacs/action@sha256:35241cb9a8ce6a83f3fbe893880283419c59bea26e71d4c99e279856518bde25
+        uses: docker://ghcr.io/hacs/action@sha256:122c0d191a82d1f0135ed2b70966ede31aaa2801cf32e9424d1957e6fb4370a6
         env:
           HACS_CATEGORY: integration
         with:
